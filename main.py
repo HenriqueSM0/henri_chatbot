@@ -1,51 +1,107 @@
+import streamlit as st
 from agno.models.groq import Groq
-from agno.models.message import Message  
+from agno.models.message import Message
 from dotenv import load_dotenv
-from tkinter import Tk, Frame, Entry, Button, WORD, END, NORMAL, DISABLED, scrolledtext
+
+# Carrega variáveis de ambiente (.env)
 load_dotenv()
-model = Groq(id="openai/gpt-oss-120b") 
-window = Tk()
-window.title("Henrique ChatAI")
-frame_chat = Frame(window)
-f_chat_up = Frame(frame_chat, bg='light green')
-f_chat_up.grid(column=0, row=0, pady=(0, 20))
-e = Entry(f_chat_up, width=100)
-e.grid(column=0, row=0, padx=(0, 30))
-user_msg = Message(role="user", content="Olá !")
-assistant_msg = Message(role="assistant", content='')
 
-def send():
-    resp['state'] = NORMAL
-    resp.delete(1.0, END)
-    user_msg = Message(
-        role="user",
-        content=e.get() + ' (Pule uma linha a cada mais ou menos 150 caracteres)'
+# Configuração da página
+st.set_page_config(
+    page_title="Henrique ChatAI",
+    page_icon="🤖",
+    layout="centered"
+)
+
+# CSS personalizado inspirado na barra superior do seu exemplo
+st.markdown("""
+    <style>
+    .top-bar {
+        background-color: #f1f8e9;
+        color: #33691e;
+        padding: 12px 16px;
+        border-radius: 8px;
+        border-left: 5px solid #33691e;
+        font-family: 'Segoe UI', sans-serif;
+        font-weight: 600;
+        font-size: 14px;
+        margin-bottom: 20px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+    </style>
+""", unsafe_allow_html=True)
+
+# Inicializa o modelo (em cache para não recriar a cada interação)
+@st.cache_resource
+def carregar_modelo():
+    return Groq(id="openai/gpt-oss-120b")
+
+model = carregar_modelo()
+
+# Inicializa o histórico do chat na sessão
+if "messages" not in st.session_state:
+    st.session_state.messages = [
+        {"role": "assistant", "content": "Olá! Como posso ajudar você hoje?"}
+    ]
+
+# --- BARRA SUPERIOR ---
+col_status, col_acao = st.columns([4, 1])
+
+with col_status:
+    st.markdown(
+        '<div class="top-bar">🟢 Modelo Groq (gpt-oss-120b) pronto para conversa</div>',
+        unsafe_allow_html=True
     )
-    try:
-        resp.insert(END, model.invoke(messages=[user_msg], assistant_message=assistant_msg).content)
-    except Exception as ex:
-        msg = str(ex).lower()
-        if "api key" in msg or "authentication" in msg or "401" in msg or "invalid_api_key" in msg:
-            resp.insert(END, "You need to put a valid API key on .env")
-        elif "too long" in msg or "context" in msg or "token" in msg or "413" in msg or "max_tokens" in msg:
-            resp.insert(END, "Your prompt is too long")
-        else: resp.insert(END, f"Error: {ex}")
-    resp['state'] = DISABLED
-    e.delete(0, END)
 
-send_b = Button(f_chat_up, text="Send", command=send)
-send_b.grid(column=1, row=0)
-f_chat_dw = Frame(frame_chat)
-f_chat_dw.grid(column=0, row=1)
-resp = scrolledtext.ScrolledText(
-            f_chat_dw,
-            wrap=WORD,
-            width=80,
-            height=25,
-            state=DISABLED
-        )
-resp.grid(column=0, row=0)
-send()
-frame_chat.pack()
-window.resizable(False, False)
-window.mainloop()
+with col_acao:
+    if st.button("Limpar Chat", use_container_width=True):
+        st.session_state.messages = [
+            {"role": "assistant", "content": "Chat reiniciado! Como posso ajudar?"}
+        ]
+        st.rerun()
+
+st.title("🤖 Henrique ChatAI")
+
+# --- EXIBIÇÃO DO HISTÓRICO ---
+for msg in st.session_state.messages:
+    with st.chat_message(msg["role"]):
+        st.markdown(msg["content"])
+
+# --- ENTRADA DO USUÁRIO ---
+if prompt := st.chat_input("Digite sua mensagem..."):
+    # Exibe e salva a mensagem do usuário
+    st.session_state.messages.append({"role": "user", "content": prompt})
+    with st.chat_message("user"):
+        st.markdown(prompt)
+
+    # Gera e exibe a resposta do assistente
+    with st.chat_message("assistant"):
+        with st.spinner("Pensando..."):
+            try:
+                # Converte o histórico para o formato Message do Agno
+                agno_messages = [
+                    Message(role=m["role"], content=m["content"])
+                    for m in st.session_state.messages
+                ]
+                assistant_msg = Message(role="assistant", content="")
+
+                resposta = model.invoke(
+                    messages=agno_messages,
+                    assistant_message=assistant_msg
+                ).content
+
+                st.markdown(resposta)
+                st.session_state.messages.append({"role": "assistant", "content": resposta})
+
+            except Exception as ex:
+                err_str = str(ex).lower()
+                if any(k in err_str for k in ["api key", "authentication", "401", "invalid_api_key"]):
+                    erro_msg = "⚠️ Você precisa configurar uma chave de API válida no arquivo `.env` (`GROQ_API_KEY`)."
+                elif any(k in err_str for k in ["too long", "context", "token", "413", "max_tokens"]):
+                    erro_msg = "⚠️ Sua mensagem ou o histórico ficou muito longo para o limite do modelo."
+                else:
+                    erro_msg = f"⚠️ Erro: {ex}"
+
+                st.error(erro_msg)
