@@ -3,7 +3,7 @@ from agno.models.message import Message
 from dotenv import load_dotenv
 from tkinter import Tk, Frame, Entry, Button, WORD, END, NORMAL, DISABLED, scrolledtext
 load_dotenv()
-model = Groq(id="llama-3.3-70b-versatile") 
+model = Groq(id="openai/gpt-oss-120b") 
 window = Tk()
 window.title("Henrique ChatAI")
 frame_chat = Frame(window)
