@@ -57,7 +57,7 @@ def save_message(role: str, content: str) -> None:
         )
 
 
-def take_history() -> list[dict]:
+def talk_history() -> list[dict]:
     with closing(get_connection()) as conn:
         rows = conn.execute(
             "SELECT id, time, role, content FROM history ORDER BY id ASC"
@@ -91,7 +91,7 @@ st.markdown("""
 def criar_agente():
     return Agent(
         model=Groq(id="openai/gpt-oss-120b"),
-        tools=[take_history],
+        tools=[talk_history],
         add_history_to_context=False,
         instructions=[file_to_prompt('prompts/instructions.md')],
         markdown=False
@@ -101,7 +101,7 @@ agent = criar_agente()
 
 # Estado visual das mensagens na tela
 if "messages" not in st.session_state:
-    saved_history = take_history()
+    saved_history = talk_history()
     if saved_history:
         st.session_state.messages = [
             {"role": msg["role"], "content": msg["content"]}
